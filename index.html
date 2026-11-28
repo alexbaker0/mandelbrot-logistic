@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mandelbrot meets logistic</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday-learning, a mathematician's plate: precise, quiet, rich in the picture
+   IDEA two plates from a dynamics monograph printed on one shared parameter axis
+   PICTURE Mandelbrot set above, logistic bifurcation diagram below, one live cursor through both
+   COLOUR night ink ground, ice blue and gold from the escape-time palette, gold for the attractor
+   TYPE IBM Plex Sans 600 + Plex Sans, Plex Mono for numbers
+   LAYOUT laptop: title, full-width stacked plates, readout + presets, then explainer beside Feigenbaum table; phone: same order, stacked */
+:root{color-scheme:dark;--bg:#0b0d18;--panel:#13162a;--line:#2a2f4d;--ink:#ece8dc;--mute:#a9abc0;--gold:#f2b134;--ice:#9fd3ff}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+h1{font-weight:600;font-size:clamp(30px,4.4vw,46px);line-height:1.05;letter-spacing:-.02em;margin:0 0 10px;text-wrap:balance}
+h2{font-weight:600;font-size:22px;line-height:1.2;margin:0 0 12px;letter-spacing:-.01em}
+.lede{color:var(--mute);max-width:68ch;margin:0}
+.top{padding-bottom:16px}
+.stage{position:relative;display:grid;gap:3px;touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:crosshair;border-radius:10px;overflow:hidden;background:var(--line)}
+.pane{position:relative;background:var(--bg)}
+.pane canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.tag{position:absolute;left:10px;top:10px;font-size:13px;line-height:1.3;padding:5px 9px;border-radius:6px;background:rgba(11,13,24,.82);color:var(--ink);pointer-events:none}
+.tag em{font-family:"IBM Plex Mono",monospace;font-style:normal;color:var(--ice)}
+.pane.b .tag{left:auto;right:10px;top:30px}
+.cur{position:absolute;top:0;bottom:0;left:0;width:1px;background:var(--gold);box-shadow:0 0 0 .5px rgba(242,177,52,.4);pointer-events:none}
+.cur[hidden]{display:none}
+.sel{position:absolute;top:0;bottom:0;left:0;background:rgba(159,211,255,.14);border-inline:1px solid var(--ice);pointer-events:none}
+.sel[hidden]{display:none}
+.toast{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:10px 16px;border-radius:8px;background:rgba(11,13,24,.92);border:1px solid var(--line);font-size:15px;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .25s}
+.toast.on{opacity:1}
+.pane canvas.mini{inset:auto 10px 10px auto;width:132px;height:116px;border:1px solid var(--line);border-radius:6px;pointer-events:none}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px}
+button,.chk{font:inherit;font-size:15px;min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--ice)}
+button:focus-visible,.chk:focus-within{outline:2px solid var(--gold);outline-offset:2px}
+button[aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
+.zoom{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.zoom button{width:44px;padding:0;font-size:20px}
+.chk{display:inline-flex;align-items:center;gap:8px}
+.chk input{width:18px;height:18px;accent-color:var(--gold);margin:0}
+.ro{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:3px;margin-top:14px;border-radius:10px;overflow:hidden;background:var(--line)}
+.ro div{background:var(--panel);padding:10px 14px}
+.ro span{display:block;font-size:13px;color:var(--mute)}
+.ro b{font:500 20px/1.3 "IBM Plex Mono",monospace;white-space:nowrap}
+.ro b.g{color:var(--gold)}
+.hint{font-size:14px;color:var(--mute);margin:10px 0 0}
+.two{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);border-top:1px solid var(--line)}
+.two p{margin:0 0 12px;max-width:68ch}
+.math{font-family:"IBM Plex Mono",monospace;color:var(--ice);white-space:nowrap}
+ul.look{list-style:none;padding:0;margin:16px 0 0;display:grid;gap:10px}
+ul.look li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 14px;background:var(--panel);border-radius:8px}
+ul.look button{min-height:40px;font-size:14px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:8px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{font-weight:600;color:var(--mute);font-size:13px}
+th:first-child,td:first-child{text-align:left}
+td{font-family:"IBM Plex Mono",monospace}
+tbody tr{cursor:pointer}
+tbody tr:hover td{background:var(--panel)}
+tr.inf td{color:var(--gold)}
+.note{font-size:14px;color:var(--mute);margin-top:12px}
+@media(max-width:820px){.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:480px){.pane canvas.mini{display:none}}
+@media(max-width:600px){.zoom{margin-left:0}table{font-size:13px}th,td{padding:6px 4px}.ro b{font-size:17px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<h1>Mandelbrot meets the logistic map</h1>
+<p class="lede">One parameter axis, two pictures. Above, the Mandelbrot set. Below, the logistic map’s long-run behaviour at exactly the same values of c. Drag sideways to pan, pinch or Ctrl/⌘ + scroll to zoom, tap to probe a point.</p>
+</div></header>
+
+<main class="band" style="padding-top:0"><div class="wrap">
+<div class="stage" id="stage">
+ <div class="pane m" id="pm"><canvas id="cm"></canvas><span class="tag">Mandelbrot set · <em>z → z² + c</em></span><canvas class="mini" id="mini" aria-hidden="true"></canvas></div>
+ <div class="pane b" id="pb"><canvas id="cb"></canvas><span class="tag">Logistic map · <em>x → r x(1 − x)</em></span></div>
+ <div class="cur" id="cur"></div>
+ <div class="sel" id="sel" hidden></div>
+ <div class="toast" id="toast">Hold Ctrl or ⌘ and scroll to zoom</div>
+</div>
+<p class="hint">Top scale: c, the Mandelbrot parameter. Bottom scale: the matching logistic parameter r = 1 + √(1 − 4c). Blue dashes mark the period doublings. With a mouse: Shift-drag to zoom to a range, double-click to zoom in, Shift + double-click to zoom out. The inset shows where you are on the whole set.</p>
+
+<div class="ro" aria-live="polite">
+ <div><span>c</span><b id="oc">–</b></div>
+ <div><span>r</span><b id="or">–</b></div>
+ <div><span>Attractor</span><b class="g" id="oa">–</b></div>
+ <div><span>Lyapunov exponent λ</span><b id="ol">–</b></div>
+</div>
+
+<div class="bar" id="presets">
+ <button data-p="whole" aria-pressed="true">Whole set</button>
+ <button data-p="cascade">Doubling cascade</button>
+ <button data-p="feig">Feigenbaum point</button>
+ <button data-p="three">Period-3 window</button>
+ <label class="chk"><input type="checkbox" id="mk" checked> Mark doublings</label>
+ <span class="zoom"><button id="zo" aria-label="Zoom out">−</button><button id="zi" aria-label="Zoom in">+</button></span>
+</div>
+</div></main>
+
+<section class="band"><div class="wrap two">
+<div>
+<h2>They line up because they are the same map</h2>
+<p>Substitute <span class="math">z = r(½ − x)</span> into <span class="math">x → r x(1 − x)</span> and it becomes <span class="math">z → z² + c</span> with <span class="math">c = r/2 − r²/4</span>. That is a change of coordinates, so every orbit of one is an orbit of the other.</p>
+<p>The Mandelbrot set is the set of c for which the orbit of the critical point 0 stays bounded. On the real line that is exactly c ∈ [−2, ¼], which is r ∈ [1, 4]: the whole interesting range of the logistic map.</p>
+<ul class="look">
+ <li><span>Each bulb sitting on the axis is a stretch of c with an attracting cycle. Main cardioid: a fixed point. The big disc: period 2. The doublings fall exactly where bulbs touch.</span><button data-p="cascade">Show</button></li>
+ <li><span>The bulbs shrink geometrically, and the ratio tends to δ = 4.6692…, the same for any smooth one-hump map with a quadratic top.</span><button data-p="feig">Show</button></li>
+ <li><span>Past the Feigenbaum point the set thins to a filament. Windows of order in the chaos, like period 3 at r = 1 + √8, sit inside small copies of the whole Mandelbrot set.</span><button data-p="three">Show</button></li>
+ <li><span>At c = −2 (r = 4), x = sin²(πθ) turns the map into θ → 2θ mod 1: the shift that reads off binary digits.</span><button data-p="edge">Show</button></li>
+</ul>
+</div>
+<div>
+<h2>Feigenbaum’s constant, read off the axis</h2>
+<p>Doubling points on the real axis, with the ratio of successive gaps. Tap a row to zoom there.</p>
+<div class="scroll"><table>
+<thead><tr><th>Doubling</th><th>c</th><th>r</th><th>Gap ratio</th></tr></thead>
+<tbody id="tb"></tbody>
+</table></div>
+<p class="note">The ratios converge to δ = 4.669201… Values computed to nine figures; the readout above recomputes the attractor live.</p>
+</div>
+</div></section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const stage=$('stage'),pm=$('pm'),pb=$('pb'),cm=$('cm'),cb=$('cb'),cur=$('cur'),sel=$('sel'),toast=$('toast'),mini=$('mini'),xn=mini.getContext('2d');
+const xm=cm.getContext('2d'),xb=cb.getContext('2d');
+const MT=24,MB=26,LIM0=-2.15,LIM1=0.45,MINSPAN=2e-6;
+const CK=[-0.75,-1.25,-1.368098939,-1.394046156,-1.399631238,-1.400828742,-1.401085271];
+const CINF=-1.401155189;
+const PRE={whole:[-2.05,0.3,-1.3],cascade:[-1.43,-0.62,-1.3],feig:[-1.4072,-1.3952,-1.4005],three:[-1.795,-1.742,-1.7549],edge:[-2.04,-1.80,-1.98]};
+const st={c0:-2.05,c1:0.3,cur:-1.3,marks:true};
+let mbase=null,W=0,Hm=0,Hb=0,dpr=1,dm=1,img=null,gen=0,dirty=false,fullT=0;
+const rOf=c=>1+Math.sqrt(1-4*c);
+const cOf=r=>r/2-r*r/4;
+const stops=[[11,13,24],[24,38,100],[47,111,209],[159,211,255],[255,243,196],[242,177,52],[122,59,18],[11,13,24]];
+const LUT=new Uint8Array(1024*3);
+for(let i=0;i<1024;i++){const t=i/1024*(stops.length-1),k=Math.floor(t),f=t-k,a=stops[k],b=stops[k+1];for(let j=0;j<3;j++)LUT[i*3+j]=Math.round(a[j]+(b[j]-a[j])*f);}
+
+function esc(cr,ci,mi){
+ const q=(cr-.25)*(cr-.25)+ci*ci;
+ if(q*(q+(cr-.25))<.25*ci*ci)return -1;
+ if((cr+1)*(cr+1)+ci*ci<.0625)return -1;
+ let x=0,y=0,x2=0,y2=0,i=0;
+ while(i<mi){y=2*x*y+ci;x=x2-y2+cr;x2=x*x;y2=y*y;if(x2+y2>65536)break;i++;}
+ if(i>=mi)return -1;
+ return i+1-Math.log(Math.log(x2+y2)*.5)/Math.LN2;
+}
+function put(d,o,v){
+ if(v<0){d[o]=4;d[o+1]=5;d[o+2]=10;d[o+3]=255;return;}
+ let t=(Math.log(v+1)*.55-.6)%1;if(t<0)t+=1;
+ const k=(t*1023|0)*3;d[o]=LUT[k];d[o+1]=LUT[k+1];d[o+2]=LUT[k+2];d[o+3]=255;
+}
+function renderM(full){
+ const g=++gen,w=cm.width,h=cm.height;
+ if(!img||img.width!==w||img.height!==h)img=xm.createImageData(w,h);
+ const d=img.data,span=st.c1-st.c0,px=span/w,c0=st.c0;
+ const mi=Math.min(6000,Math.round(250+120*Math.log2(2.6/span)));
+ const half=Math.ceil(h/2),im=y=>(h/2-y-.5)*px,S=4,ml=Math.min(mi,700);
+ for(let y=0;y<half;y+=S){
+  const ci=im(Math.min(y+1,half-1));
+  for(let x=0;x<w;x+=S){
+   const v=esc(c0+(x+S/2)*px,ci,ml);
+   for(let yy=y;yy<Math.min(y+S,half);yy++)for(let xx=x;xx<Math.min(x+S,w);xx++){put(d,(yy*w+xx)*4,v);put(d,((h-1-yy)*w+xx)*4,v);}
+  }
+ }
+ xm.putImageData(img,0,0);
+ if(!full)return;
+ let y=0;
+ const step=()=>{
+  if(g!==gen)return;
+  const t0=performance.now();
+  while(y<half&&performance.now()-t0<14){
+   const ci=im(y),o1=y*w*4,o2=(h-1-y)*w*4;
+   for(let x=0;x<w;x++){const v=esc(c0+(x+.5)*px,ci,mi);put(d,o1+x*4,v);put(d,o2+x*4,v);}
+   y++;
+  }
+  xm.putImageData(img,0,0);
+  if(y<half)requestAnimationFrame(step);
+ };
+ requestAnimationFrame(step);
+}
+function nice(x){const e=10**Math.floor(Math.log10(x)),f=x/e;return(f<1.5?1:f<3?2:f<7?5:10)*e;}
+function fmt(v,dec,step){if(Math.abs(v)<step*1e-6)return '0';return(v<0?'−':'')+Math.abs(v).toFixed(dec);}
+function renderB(){
+ const w=cb.width,h=cb.height,mt=Math.round(MT*dpr),mb=Math.round(MB*dpr),ph=h-mt-mb,span=st.c1-st.c0;
+ const P=Math.max(200,Math.round(ph*2.5)),N=1500;
+ const vals=new Float32Array(w*P),ok=new Uint8Array(w);
+ let lo=Infinity,hi=-Infinity;
+ for(let i=0;i<w;i++){
+  const c=st.c0+(i+.5)/w*span;
+  if(c>.25||c<-2)continue;
+  const r=rOf(c);let z=0;
+  for(let k=0;k<N;k++)z=z*z+c;
+  if(!(Math.abs(z)<=2))continue;
+  for(let k=0;k<P;k++){z=z*z+c;const x=.5-z/r;vals[i*P+k]=x;if(x<lo)lo=x;if(x>hi)hi=x;}
+  ok[i]=1;
+ }
+ if(span>.8||!isFinite(lo)){lo=0;hi=1;}else{const pad=(hi-lo)*.06+1e-9;lo-=pad;hi+=pad;}
+ const dens=new Uint16Array(w*ph);
+ for(let i=0;i<w;i++){if(!ok[i])continue;for(let k=0;k<P;k++){const row=Math.floor((hi-vals[i*P+k])/(hi-lo)*ph);if(row>=0&&row<ph)dens[row*w+i]++;}}
+ const ib=xb.createImageData(w,h),d=ib.data,G=[11,13,24],A=[242,177,52];
+ for(let p=0;p<w*h;p++){d[p*4]=G[0];d[p*4+1]=G[1];d[p*4+2]=G[2];d[p*4+3]=255;}
+ for(let row=0;row<ph;row++)for(let i=0;i<w;i++){
+  const n=dens[row*w+i];if(!n)continue;
+  const a=1-Math.exp(-n/2.5),o=((row+mt)*w+i)*4;
+  for(let j=0;j<3;j++)d[o+j]=Math.round(G[j]+(A[j]-G[j])*a);
+ }
+ xb.putImageData(ib,0,0);
+ xb.setTransform(dpr,0,0,dpr,0,0);
+ const X=c=>(c-st.c0)/span*W;
+ if(st.marks){
+  xb.strokeStyle='rgba(159,211,255,.5)';xb.lineWidth=1;xb.setLineDash([3,4]);
+  for(const c of CK.concat(CINF)){const x=X(c);if(x<0||x>W)continue;xb.beginPath();xb.moveTo(Math.round(x)+.5,MT);xb.lineTo(Math.round(x)+.5,Hb-MB);xb.stroke();}
+  xb.setLineDash([]);
+ }
+ xb.font='12px "IBM Plex Mono",monospace';xb.textAlign='center';xb.textBaseline='alphabetic';
+ xb.fillStyle='#a9abc0';xb.strokeStyle='#4a5078';xb.lineWidth=1;
+ const cs=nice(span/(W<520?4:7)),cd=Math.max(0,-Math.floor(Math.log10(cs)+1e-9));
+ for(let n=Math.ceil(st.c0/cs);n*cs<=st.c1+1e-12;n++){
+  const v=n*cs,x=X(v);
+  xb.beginPath();xb.moveTo(Math.round(x)+.5,MT-5);xb.lineTo(Math.round(x)+.5,MT);xb.stroke();
+  xb.fillText(fmt(v,cd,cs),Math.min(Math.max(x,22),W-22),MT-9);
+ }
+ const ca=Math.min(st.c1,.25),cz=Math.max(st.c0,-2);
+ if(ca>cz){
+  const rA=rOf(ca),rB=rOf(cz),rs=nice((rB-rA)/(W<520?3:6)),rd=Math.max(0,-Math.floor(Math.log10(rs)+1e-9)),placed=[];
+  for(let n=Math.ceil(rA/rs);n*rs<=rB+1e-12;n++){
+   const v=n*rs,x=X(cOf(v));
+   if(x<0||x>W||placed.some(p=>Math.abs(p-x)<52))continue;
+   placed.push(x);
+   xb.beginPath();xb.moveTo(Math.round(x)+.5,Hb-MB);xb.lineTo(Math.round(x)+.5,Hb-MB+5);xb.stroke();
+   xb.fillText(fmt(v,rd,rs),Math.min(Math.max(x,22),W-22),Hb-8);
+  }
+ }
+ xb.setTransform(1,0,0,1,0,0);
+}
+function probe(c){
+ if(c>.25||c<-2)return null;
+ let z=0;for(let i=0;i<20000;i++)z=z*z+c;
+ let L=0,y=z;const n=4000;
+ for(let i=0;i<n;i++){L+=Math.log(Math.abs(2*y)+1e-300);y=y*y+c;}
+ L/=n;
+ let per=0;y=z;
+ for(let p=1;p<=512;p++){y=y*y+c;if(Math.abs(y-z)<1e-8){per=p;break;}}
+ return{r:rOf(c),L,per};
+}
+function readout(){
+ const c=st.cur,span=st.c1-st.c0,dec=Math.min(10,Math.max(4,Math.ceil(-Math.log10(span))+3));
+ $('oc').textContent=fmt(c,dec,1e-12);
+ const p=probe(c);
+ if(!p){$('or').textContent='none';$('oa').textContent='orbit escapes';$('ol').textContent='–';return;}
+ $('or').textContent=p.r.toFixed(dec);
+ $('oa').textContent=p.per?('period '+p.per):(p.L>0?'chaotic':'cycle, converging');
+ $('ol').textContent=p.L<-20?'−∞ (superstable)':fmt(p.L,3,1e-9);
+}
+const MN={a:-2.2,b:.6,w:132,h:116};
+function miniBase(){
+ const w=Math.round(MN.w*dpr),h=Math.round(MN.h*dpr),px=(MN.b-MN.a)/w,cv=document.createElement('canvas');
+ cv.width=w;cv.height=h;const cx=cv.getContext('2d'),id=cx.createImageData(w,h);
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++)put(id.data,(y*w+x)*4,esc(MN.a+(x+.5)*px,(h/2-y-.5)*px,300));
+ cx.putImageData(id,0,0);mini.width=w;mini.height=h;mbase=cv;
+}
+function drawMini(){
+ if(!mbase)return;
+ const w=mini.width,h=mini.height,k=w/(MN.b-MN.a),X=c=>(c-MN.a)*k;
+ xn.drawImage(mbase,0,0);
+ const x0=X(st.c0),x1=X(st.c1),iy=Hm/2*(st.c1-st.c0)/W*k,bw=Math.max(x1-x0,2*dpr),bh=Math.max(2*iy,2*dpr);
+ xn.strokeStyle='#9fd3ff';xn.lineWidth=dpr;xn.strokeRect(Math.round((x0+x1-bw)/2)+.5,Math.round(h/2-bh/2)+.5,Math.round(bw),Math.round(bh));
+ if(st.cur>=-2&&st.cur<=.25){const xc=Math.round(X(st.cur))+.5;xn.strokeStyle='#f2b134';xn.beginPath();xn.moveTo(xc,0);xn.lineTo(xc,h);xn.stroke();}
+}
+function drawCur(){const x=(st.cur-st.c0)/(st.c1-st.c0)*W;cur.style.transform='translateX('+x.toFixed(1)+'px)';cur.hidden=x<0||x>W;drawMini();}
+function draw(full){renderB();renderM(full);drawCur();}
+function schedule(){
+ if(!dirty){dirty=true;requestAnimationFrame(()=>{dirty=false;draw(false);});}
+ clearTimeout(fullT);fullT=setTimeout(()=>draw(true),150);
+}
+function setView(a,b,keepPreset){
+ let s=Math.max(MINSPAN,Math.min(b-a,LIM1-LIM0));const m=(a+b)/2;a=m-s/2;
+ if(a<LIM0)a=LIM0;if(a+s>LIM1)a=LIM1-s;
+ st.c0=a;st.c1=a+s;
+ if(!keepPreset)for(const bt of document.querySelectorAll('#presets button[data-p]'))bt.setAttribute('aria-pressed','false');
+ schedule();
+}
+function setCur(c){st.cur=c;drawCur();readout();}
+function size(){
+ const w=stage.clientWidth;if(!w||w===W)return false;
+ W=w;dpr=Math.min(window.devicePixelRatio||1,2);dm=Math.min(dpr,1.5);
+ Hm=Math.round(Math.min(Math.max(W*.56,230),480));
+ Hb=Math.round(Math.min(Math.max(W*.46,210),360))+MT+MB;
+ pm.style.height=Hm+'px';pb.style.height=Hb+'px';
+ cm.width=Math.round(W*dm);cm.height=Math.round(Hm*dm);
+ cb.width=Math.round(W*dpr);cb.height=Math.round(Hb*dpr);
+ img=null;miniBase();return true;
+}
+function preset(k){
+ const p=PRE[k];if(!p)return;
+ setView(p[0],p[1],true);setCur(p[2]);
+ for(const bt of document.querySelectorAll('#presets button[data-p]'))bt.setAttribute('aria-pressed',String(bt.dataset.p===k));
+}
+document.addEventListener('click',e=>{const b=e.target.closest('button[data-p]');if(b){preset(b.dataset.p);if(!b.closest('#presets'))stage.scrollIntoView({behavior:'smooth',block:'start'});}});
+$('mk').addEventListener('change',e=>{st.marks=e.target.checked;renderB();});
+const zoomAt=(cx,f)=>{const r=stage.getBoundingClientRect(),fx=(cx-r.left)/W,cc=st.c0+fx*(st.c1-st.c0),ns=(st.c1-st.c0)*f;setView(cc-fx*ns,cc-fx*ns+ns);};
+let toastT=0;const hintZoom=()=>{toast.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>toast.classList.remove('on'),1100);};
+const zoom=f=>{const s=st.c1-st.c0,inV=st.cur>=st.c0&&st.cur<=st.c1,cc=inV?st.cur:(st.c0+st.c1)/2,fx=(cc-st.c0)/s,ns=s*f;setView(cc-fx*ns,cc-fx*ns+ns);};
+$('zi').addEventListener('click',()=>zoom(.5));
+$('zo').addEventListener('click',()=>zoom(2));
+const cAt=cx=>{const r=stage.getBoundingClientRect();return st.c0+(cx-r.left)/W*(st.c1-st.c0);};
+stage.addEventListener('wheel',e=>{
+ // Lines (Firefox) and pages to pixels, so every browser zooms at the same rate.
+ const u=e.deltaMode===1?16:e.deltaMode===2?window.innerHeight:1,dy=e.deltaY*u,dx=e.deltaX*u;
+ if(e.ctrlKey||e.metaKey){
+  // Trackpad pinch arrives as Ctrl + small deltas; a mouse wheel notch is ~100px.
+  e.preventDefault();zoomAt(e.clientX,Math.exp(dy*(Math.abs(dy)<40?.012:.0025)));
+ }else if(Math.abs(dx)>Math.abs(dy)){
+  e.preventDefault();setView(st.c0+dx/W*(st.c1-st.c0),st.c1+dx/W*(st.c1-st.c0));
+ }else if(dy)hintZoom();
+},{passive:false});
+stage.addEventListener('dblclick',e=>{e.preventDefault();zoomAt(e.clientX,e.shiftKey?2:.5);});
+const pts=new Map();let drag=null,pinch=null;
+stage.addEventListener('pointerdown',e=>{
+ try{stage.setPointerCapture(e.pointerId);}catch(_){}
+ pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(pts.size===1)drag={x:e.clientX,a:st.c0,b:st.c1,moved:false,box:e.shiftKey&&e.pointerType==='mouse'};
+ else if(pts.size===2){const[p,q]=[...pts.values()];pinch={d:Math.hypot(p.x-q.x,p.y-q.y)||1,a:st.c0,b:st.c1,mx:(p.x+q.x)/2};drag=null;}
+});
+stage.addEventListener('pointermove',e=>{
+ const pt=pts.get(e.pointerId);if(pt){pt.x=e.clientX;pt.y=e.clientY;}
+ if(pinch&&pts.size===2){
+  const[p,q]=[...pts.values()],d=Math.hypot(p.x-q.x,p.y-q.y)||1,r=stage.getBoundingClientRect();
+  const fx=(pinch.mx-r.left)/W,cc=pinch.a+fx*(pinch.b-pinch.a),ns=(pinch.b-pinch.a)*pinch.d/d;
+  setView(cc-fx*ns,cc-fx*ns+ns);
+ }else if(drag){
+  const dx=e.clientX-drag.x;if(Math.abs(dx)>5)drag.moved=true;
+  if(drag.box){
+   if(drag.moved){const r=stage.getBoundingClientRect(),l=Math.max(0,Math.min(drag.x,e.clientX)-r.left),rt=Math.min(W,Math.max(drag.x,e.clientX)-r.left);sel.style.transform='translateX('+l+'px)';sel.style.width=(rt-l)+'px';sel.hidden=false;}
+  }else if(drag.moved){const sh=-dx/W*(drag.b-drag.a);setView(drag.a+sh,drag.b+sh);}
+ }else if(e.pointerType==='mouse')setCur(cAt(e.clientX));
+});
+const end=e=>{
+ if(drag&&!drag.moved&&e.type==='pointerup')setCur(cAt(e.clientX));
+ if(drag&&drag.box){sel.hidden=true;if(drag.moved&&e.type==='pointerup'){const a=cAt(Math.min(drag.x,e.clientX)),b=cAt(Math.max(drag.x,e.clientX));setView(a,b);}}
+ pts.delete(e.pointerId);if(pts.size<2)pinch=null;if(pts.size===0)drag=null;
+};
+stage.addEventListener('pointerup',end);stage.addEventListener('pointercancel',end);
+const rows=CK.map((c,i)=>{
+ const lab=(2**i)+' → '+(2**(i+1));
+ const ratio=i>0&&i<CK.length-1?((CK[i-1]-CK[i])/(CK[i]-CK[i+1])).toFixed(4):'';
+ return '<tr data-i="'+i+'"><td>'+lab+'</td><td>'+fmt(c,6,1e-9)+'</td><td>'+rOf(c).toFixed(6)+'</td><td>'+ratio+'</td></tr>';
+});
+rows.push('<tr class="inf" data-i="inf"><td>Accumulation</td><td>'+fmt(CINF,6,1e-9)+'</td><td>'+rOf(CINF).toFixed(6)+'</td><td>→ 4.6692</td></tr>');
+$('tb').innerHTML=rows.join('');
+$('tb').addEventListener('click',e=>{
+ const tr=e.target.closest('tr');if(!tr)return;
+ const i=tr.dataset.i,c=i==='inf'?CINF:CK[+i];
+ const gap=i==='inf'?.004:(+i>0?(CK[+i-1]-CK[+i]):.5);
+ const s=Math.max(gap*3,2e-5);setView(c-s*.55,c+s*.45);setCur(c-gap*.08);
+ stage.scrollIntoView({behavior:'smooth',block:'start'});
+});
+const ro=new ResizeObserver(()=>{if(size())draw(true);});
+ro.observe(stage);
+size();draw(true);readout();
+}
+</script>
+</body>
+</html>
