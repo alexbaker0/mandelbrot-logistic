@@ -33,6 +33,8 @@ h2{font-weight:600;font-size:22px;line-height:1.2;margin:0 0 12px;letter-spacing
 .cur[hidden]{display:none}
 .sel{position:absolute;top:0;bottom:0;left:0;background:rgba(159,211,255,.14);border-inline:1px solid var(--ice);pointer-events:none}
 .sel[hidden]{display:none}
+.rbox{position:absolute;left:0;top:0;border:1px solid var(--gold);background:rgba(242,177,52,.12);box-shadow:0 0 0 9999px rgba(11,13,24,.35);pointer-events:none}
+.rbox[hidden]{display:none}
 .toast{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:10px 16px;border-radius:8px;background:rgba(11,13,24,.92);border:1px solid var(--line);font-size:15px;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .25s}
 .toast.on{opacity:1}
 .pane canvas.mini{inset:auto 10px 10px auto;width:132px;height:116px;border:1px solid var(--line);border-radius:6px;pointer-events:none}
@@ -76,18 +78,19 @@ tr.inf td{color:var(--gold)}
 <body>
 <header class="band top"><div class="wrap">
 <h1>Mandelbrot meets the logistic map</h1>
-<p class="lede">One parameter axis, two pictures. Above, the Mandelbrot set. Below, the logistic map’s long-run behaviour at exactly the same values of c. Drag sideways to pan, pinch or Ctrl/⌘ + scroll to zoom, tap to probe a point.</p>
+<p class="lede">One parameter axis, two pictures. Above, the Mandelbrot set. Below, the logistic map’s long-run behaviour at exactly the same values of c. Draw a box on the Mandelbrot set to zoom into it, drag the lower plot sideways to pan, pinch or Ctrl/⌘ + scroll to zoom, tap to probe a point.</p>
 </div></header>
 
 <main class="band" style="padding-top:0"><div class="wrap">
 <div class="stage" id="stage">
- <div class="pane m" id="pm"><canvas id="cm"></canvas><span class="tag">Mandelbrot set · <em>z → z² + c</em></span><canvas class="mini" id="mini" aria-hidden="true"></canvas></div>
+ <div class="pane m" id="pm"><canvas id="cm"></canvas><span class="tag">Mandelbrot set · <em>z → z² + c</em><span id="offax"></span></span><canvas class="mini" id="mini" aria-hidden="true"></canvas></div>
  <div class="pane b" id="pb"><canvas id="cb"></canvas><span class="tag">Logistic map · <em>x → r x(1 − x)</em></span></div>
  <div class="cur" id="cur"></div>
  <div class="sel" id="sel" hidden></div>
+ <div class="rbox" id="rbox" hidden></div>
  <div class="toast" id="toast">Hold Ctrl or ⌘ and scroll to zoom</div>
 </div>
-<p class="hint">Top scale: c, the Mandelbrot parameter. Bottom scale: the matching logistic parameter r = 1 + √(1 − 4c). Blue dashes mark the period doublings. With a mouse: Shift-drag to zoom to a range, double-click to zoom in, Shift + double-click to zoom out. The inset shows where you are on the whole set.</p>
+<p class="hint">Top scale: c, the Mandelbrot parameter. Bottom scale: the matching logistic parameter r = 1 + √(1 − 4c). Blue dashes mark the period doublings. With a mouse: drag a box on the Mandelbrot set to zoom into it (the logistic plot follows the real part of c), Shift-drag to zoom to a range of c, double-click to zoom in, Shift + double-click to zoom out. On touch, drag either plot to pan. The inset shows where you are on the whole set.</p>
 
 <div class="ro" aria-live="polite">
  <div><span>c</span><b id="oc">–</b></div>
@@ -101,6 +104,7 @@ tr.inf td{color:var(--gold)}
  <button data-p="cascade">Doubling cascade</button>
  <button data-p="feig">Feigenbaum point</button>
  <button data-p="three">Period-3 window</button>
+ <button id="ax" hidden>Back to real axis</button>
  <label class="chk"><input type="checkbox" id="mk" checked> Mark doublings</label>
  <span class="zoom"><button id="zo" aria-label="Zoom out">−</button><button id="zi" aria-label="Zoom in">+</button></span>
 </div>
@@ -132,13 +136,13 @@ tr.inf td{color:var(--gold)}
 <script>
 {
 const $=id=>document.getElementById(id);
-const stage=$('stage'),pm=$('pm'),pb=$('pb'),cm=$('cm'),cb=$('cb'),cur=$('cur'),sel=$('sel'),toast=$('toast'),mini=$('mini'),xn=mini.getContext('2d');
+const stage=$('stage'),pm=$('pm'),pb=$('pb'),cm=$('cm'),cb=$('cb'),cur=$('cur'),sel=$('sel'),rbox=$('rbox'),toast=$('toast'),mini=$('mini'),xn=mini.getContext('2d');
 const xm=cm.getContext('2d'),xb=cb.getContext('2d');
 const MT=24,MB=26,LIM0=-2.15,LIM1=0.45,MINSPAN=2e-6;
 const CK=[-0.75,-1.25,-1.368098939,-1.394046156,-1.399631238,-1.400828742,-1.401085271];
 const CINF=-1.401155189;
 const PRE={whole:[-2.05,0.3,-1.3],cascade:[-1.43,-0.62,-1.3],feig:[-1.4072,-1.3952,-1.4005],three:[-1.795,-1.742,-1.7549],edge:[-2.04,-1.80,-1.98]};
-const st={c0:-2.05,c1:0.3,cur:-1.3,marks:true};
+const st={c0:-2.05,c1:0.3,ci:0,cur:-1.3,marks:true};
 let mbase=null,W=0,Hm=0,Hb=0,dpr=1,dm=1,img=null,gen=0,dirty=false,fullT=0;
 const rOf=c=>1+Math.sqrt(1-4*c);
 const cOf=r=>r/2-r*r/4;
@@ -165,12 +169,12 @@ function renderM(full){
  if(!img||img.width!==w||img.height!==h)img=xm.createImageData(w,h);
  const d=img.data,span=st.c1-st.c0,px=span/w,c0=st.c0;
  const mi=Math.min(6000,Math.round(250+120*Math.log2(2.6/span)));
- const half=Math.ceil(h/2),im=y=>(h/2-y-.5)*px,S=4,ml=Math.min(mi,700);
+ const sym=st.ci===0,half=sym?Math.ceil(h/2):h,im=y=>st.ci+(h/2-y-.5)*px,S=4,ml=Math.min(mi,700);
  for(let y=0;y<half;y+=S){
-  const ci=im(Math.min(y+1,half-1));
+  const ci=im(sym?Math.min(y+1,half-1):Math.min(y+S/2,h-1));
   for(let x=0;x<w;x+=S){
    const v=esc(c0+(x+S/2)*px,ci,ml);
-   for(let yy=y;yy<Math.min(y+S,half);yy++)for(let xx=x;xx<Math.min(x+S,w);xx++){put(d,(yy*w+xx)*4,v);put(d,((h-1-yy)*w+xx)*4,v);}
+   for(let yy=y;yy<Math.min(y+S,half);yy++)for(let xx=x;xx<Math.min(x+S,w);xx++){put(d,(yy*w+xx)*4,v);if(sym)put(d,((h-1-yy)*w+xx)*4,v);}
   }
  }
  xm.putImageData(img,0,0);
@@ -181,7 +185,7 @@ function renderM(full){
   const t0=performance.now();
   while(y<half&&performance.now()-t0<14){
    const ci=im(y),o1=y*w*4,o2=(h-1-y)*w*4;
-   for(let x=0;x<w;x++){const v=esc(c0+(x+.5)*px,ci,mi);put(d,o1+x*4,v);put(d,o2+x*4,v);}
+   for(let x=0;x<w;x++){const v=esc(c0+(x+.5)*px,ci,mi);put(d,o1+x*4,v);if(sym)put(d,o2+x*4,v);}
    y++;
   }
   xm.putImageData(img,0,0);
@@ -275,7 +279,7 @@ function drawMini(){
  const w=mini.width,h=mini.height,k=w/(MN.b-MN.a),X=c=>(c-MN.a)*k;
  xn.drawImage(mbase,0,0);
  const x0=X(st.c0),x1=X(st.c1),iy=Hm/2*(st.c1-st.c0)/W*k,bw=Math.max(x1-x0,2*dpr),bh=Math.max(2*iy,2*dpr);
- xn.strokeStyle='#9fd3ff';xn.lineWidth=dpr;xn.strokeRect(Math.round((x0+x1-bw)/2)+.5,Math.round(h/2-bh/2)+.5,Math.round(bw),Math.round(bh));
+ xn.strokeStyle='#9fd3ff';xn.lineWidth=dpr;xn.strokeRect(Math.round((x0+x1-bw)/2)+.5,Math.round(h/2-st.ci*k-bh/2)+.5,Math.round(bw),Math.round(bh));
  if(st.cur>=-2&&st.cur<=.25){const xc=Math.round(X(st.cur))+.5;xn.strokeStyle='#f2b134';xn.beginPath();xn.moveTo(xc,0);xn.lineTo(xc,h);xn.stroke();}
 }
 function drawCur(){const x=(st.cur-st.c0)/(st.c1-st.c0)*W;cur.style.transform='translateX('+x.toFixed(1)+'px)';cur.hidden=x<0||x>W;drawMini();}
@@ -284,10 +288,16 @@ function schedule(){
  if(!dirty){dirty=true;requestAnimationFrame(()=>{dirty=false;draw(false);});}
  clearTimeout(fullT);fullT=setTimeout(()=>draw(true),150);
 }
-function setView(a,b,keepPreset){
+function setView(a,b,keepPreset,ci){
  let s=Math.max(MINSPAN,Math.min(b-a,LIM1-LIM0));const m=(a+b)/2;a=m-s/2;
  if(a<LIM0)a=LIM0;if(a+s>LIM1)a=LIM1-s;
  st.c0=a;st.c1=a+s;
+ if(ci!==undefined){
+  // Snap to the real axis when the box was drawn nearly across it (keeps the fast mirrored render).
+  ci=Math.max(-1.3,Math.min(1.3,ci));if(Math.abs(ci)<.04*Hm/2*s/W)ci=0;st.ci=ci;
+  $('ax').hidden=ci===0;
+  $('offax').textContent=ci===0?'':' · centred at Im c = '+fmt(ci,Math.min(10,Math.max(3,Math.ceil(-Math.log10(s))+3)),1e-12);
+ }
  if(!keepPreset)for(const bt of document.querySelectorAll('#presets button[data-p]'))bt.setAttribute('aria-pressed','false');
  schedule();
 }
@@ -304,10 +314,11 @@ function size(){
 }
 function preset(k){
  const p=PRE[k];if(!p)return;
- setView(p[0],p[1],true);setCur(p[2]);
+ setView(p[0],p[1],true,0);setCur(p[2]);
  for(const bt of document.querySelectorAll('#presets button[data-p]'))bt.setAttribute('aria-pressed',String(bt.dataset.p===k));
 }
 document.addEventListener('click',e=>{const b=e.target.closest('button[data-p]');if(b){preset(b.dataset.p);if(!b.closest('#presets'))stage.scrollIntoView({behavior:'smooth',block:'start'});}});
+$('ax').addEventListener('click',()=>setView(st.c0,st.c1,false,0));
 $('mk').addEventListener('change',e=>{st.marks=e.target.checked;renderB();});
 const zoomAt=(cx,f)=>{const r=stage.getBoundingClientRect(),fx=(cx-r.left)/W,cc=st.c0+fx*(st.c1-st.c0),ns=(st.c1-st.c0)*f;setView(cc-fx*ns,cc-fx*ns+ns);};
 let toastT=0;const hintZoom=()=>{toast.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>toast.classList.remove('on'),1100);};
@@ -330,7 +341,7 @@ const pts=new Map();let drag=null,pinch=null;
 stage.addEventListener('pointerdown',e=>{
  try{stage.setPointerCapture(e.pointerId);}catch(_){}
  pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
- if(pts.size===1)drag={x:e.clientX,a:st.c0,b:st.c1,moved:false,box:e.shiftKey&&e.pointerType==='mouse'};
+ if(pts.size===1)drag={x:e.clientX,a:st.c0,b:st.c1,y:e.clientY,moved:false,box:e.shiftKey&&e.pointerType==='mouse',rect:!e.shiftKey&&e.pointerType==='mouse'&&e.clientY-stage.getBoundingClientRect().top<Hm};
  else if(pts.size===2){const[p,q]=[...pts.values()];pinch={d:Math.hypot(p.x-q.x,p.y-q.y)||1,a:st.c0,b:st.c1,mx:(p.x+q.x)/2};drag=null;}
 });
 stage.addEventListener('pointermove',e=>{
@@ -340,13 +351,23 @@ stage.addEventListener('pointermove',e=>{
   const fx=(pinch.mx-r.left)/W,cc=pinch.a+fx*(pinch.b-pinch.a),ns=(pinch.b-pinch.a)*pinch.d/d;
   setView(cc-fx*ns,cc-fx*ns+ns);
  }else if(drag){
-  const dx=e.clientX-drag.x;if(Math.abs(dx)>5)drag.moved=true;
+  const dx=e.clientX-drag.x;if(Math.abs(dx)>5||(drag.rect&&Math.abs(e.clientY-drag.y)>5))drag.moved=true;
   if(drag.box){
    if(drag.moved){const r=stage.getBoundingClientRect(),l=Math.max(0,Math.min(drag.x,e.clientX)-r.left),rt=Math.min(W,Math.max(drag.x,e.clientX)-r.left);sel.style.transform='translateX('+l+'px)';sel.style.width=(rt-l)+'px';sel.hidden=false;}
+  }else if(drag.rect){
+   if(drag.moved){const b=boxOf(e);rbox.style.transform='translate('+b.xa+'px,'+b.ya+'px)';rbox.style.width=(b.xb-b.xa)+'px';rbox.style.height=(b.yb-b.ya)+'px';rbox.hidden=false;}
   }else if(drag.moved){const sh=-dx/W*(drag.b-drag.a);setView(drag.a+sh,drag.b+sh);}
  }else if(e.pointerType==='mouse')setCur(cAt(e.clientX));
 });
+// The dragged box in stage pixels, clipped to the Mandelbrot pane.
+const boxOf=e=>{const r=stage.getBoundingClientRect(),cl=(v,a,b)=>Math.max(a,Math.min(b,v));
+ return{xa:cl(Math.min(drag.x,e.clientX)-r.left,0,W),xb:cl(Math.max(drag.x,e.clientX)-r.left,0,W),ya:cl(Math.min(drag.y,e.clientY)-r.top,0,Hm),yb:cl(Math.max(drag.y,e.clientY)-r.top,0,Hm)};};
 const end=e=>{
+ if(drag&&drag.rect){rbox.hidden=true;if(drag.moved&&e.type==='pointerup'){
+  const b=boxOf(e),k=(st.c1-st.c0)/W,ca=st.c0+b.xa*k,cb=st.c0+b.xb*k,ia=st.ci+(Hm/2-b.yb)*k,ib=st.ci+(Hm/2-b.ya)*k;
+  const ns=Math.max(cb-ca,(ib-ia)*W/Hm,MINSPAN),cm=(ca+cb)/2;
+  setView(cm-ns/2,cm+ns/2,false,(ia+ib)/2);
+ }}
  if(drag&&!drag.moved&&e.type==='pointerup')setCur(cAt(e.clientX));
  if(drag&&drag.box){sel.hidden=true;if(drag.moved&&e.type==='pointerup'){const a=cAt(Math.min(drag.x,e.clientX)),b=cAt(Math.max(drag.x,e.clientX));setView(a,b);}}
  pts.delete(e.pointerId);if(pts.size<2)pinch=null;if(pts.size===0)drag=null;
@@ -363,7 +384,7 @@ $('tb').addEventListener('click',e=>{
  const tr=e.target.closest('tr');if(!tr)return;
  const i=tr.dataset.i,c=i==='inf'?CINF:CK[+i];
  const gap=i==='inf'?.004:(+i>0?(CK[+i-1]-CK[+i]):.5);
- const s=Math.max(gap*3,2e-5);setView(c-s*.55,c+s*.45);setCur(c-gap*.08);
+ const s=Math.max(gap*3,2e-5);setView(c-s*.55,c+s*.45,false,0);setCur(c-gap*.08);
  stage.scrollIntoView({behavior:'smooth',block:'start'});
 });
 const ro=new ResizeObserver(()=>{if(size())draw(true);});

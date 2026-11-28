@@ -28,7 +28,8 @@ $\delta = 4.6692\ldots$
 
 | Control                         | What it does                                      |
 | ------------------------------- | ------------------------------------------------- |
-| **Drag sideways**               | Pans along the parameter axis.                    |
+| **Drag a box on the Mandelbrot set** (mouse) | Zooms into that box. The view can leave the real axis; the logistic plot then follows the real part of c, and **Back to real axis** returns. |
+| **Drag the lower plot sideways** (or either plot on touch) | Pans along the parameter axis. |
 | **Pinch**, or **Ctrl/⌘ + scroll** | Zooms around the pointer. Plain scroll scrolls the page. |
 | **Shift + drag** (mouse)        | Zooms to the range you select.                    |
 | **Double-click**                | Zooms in 2×; Shift + double-click zooms out.      |
